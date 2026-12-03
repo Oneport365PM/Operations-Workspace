@@ -3391,16 +3391,19 @@ function ldProduct(s){ const p = productOf(s); return { tier1:p.tier1, tier2:p.t
 //              shipment's service combination. `missing` says what to show when
 //              none exists: 'na' (step not part of the service) or 'unset'
 //              (step applies but no trigger exists yet). `skip` lists service
-//              combinations where the step does not apply.
+//              combinations where the step does not apply. `modules` limits
+//              the indicator to service combinations that include one of
+//              those Service Workbook modules (e.g. Origin & sailing only for
+//              jobs with freight); elsewhere it is Not applicable and hidden.
 const LD_INDICATORS = [
   { id:'job-opened', stage:'Booking', no:8, label:'Job opened',
     trigger:{ kind:'system', event:'activated', note:'First time the shipment status is set to Active' } },
   { id:'booking', stage:'Booking', no:9, label:'Booking',
     trigger:{ kind:'stage', stage:'Booking', note:'Every Booking-stage task complete (ends at Gate 1)' } },
   { id:'origin', stage:'Post-Booking', no:10, label:'Origin & sailing',
-    trigger:{ kind:'task', missing:'na', tasks:['Loading on vessel','Confirm flight departure to customer','Track flight; send ETA to customer','Track vessel; send ETA updates to customer','Exit warehouse or terminal; gate in to port','Pick up cargo; deliver to airport export warehouse'] } },
+    trigger:{ kind:'task', missing:'na', modules:['Ocean freight','Air freight'], tasks:['Loading on vessel','Confirm flight departure to customer','Track flight; send ETA to customer','Track vessel; send ETA updates to customer'] } },
   { id:'clearing', stage:'Post-Booking', no:11, label:'Pre-arrival & clearing',
-    trigger:{ kind:'task', missing:'na', tasks:['Obtain exit and gate pass','Clear cargo: FA, IA, exit note, gate pass','Get Inspection Act; submit export documents to the shipping line','Export customs processing and inspection at the airport','Arrival notice to consignee'] } },
+    trigger:{ kind:'task', missing:'na', modules:['Customs clearing & documentation'], tasks:['Obtain exit and gate pass','Clear cargo: FA, IA, exit note, gate pass','Get Inspection Act; submit export documents to the shipping line','Export customs processing and inspection at the airport'] } },
   { id:'cost', stage:'Post-Booking', no:12, label:'Cost capture & check',
     trigger:{ kind:'task', missing:'unset', note:'No cost task in the workbook for this service yet', tasks:['Reconcile costs against quote','Reconcile vendor costs against quote','Obtain airline invoice and pay','Obtain and pay freight invoice'] } },
   { id:'invoice', stage:'Post-Booking', no:13, label:'Invoice & collect',
@@ -3423,6 +3426,10 @@ function ldTriggerTasks(s, ind){
   const tr = ind.trigger;
   if(tr.kind==='stage') return s.milestones.filter(m=>m.stage===tr.stage);
   if(tr.kind!=='task' || (tr.skip||[]).includes(s.serviceId)) return [];
+  if(tr.modules){
+    const included = (SERVICE_COMBOS[s.serviceId] || {}).modules_included || [];
+    if(!tr.modules.some(mod=>included.includes(mod))) return [];
+  }
   for(const name of tr.tasks){
     const m = s.milestones.find(x=>x.name===name && isProgressStage(x.stage));
     if(m) return [m];
