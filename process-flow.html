@@ -222,7 +222,7 @@ function placeTasks(c, p){
 function steps(c, p){
   const mode = p.ocean ? 'vessel' : 'flight';
   const S = {
-    takeover:{ num:9, title:'Ops takeover', lane:'ops', live:true,
+    takeover:{ num:1, title:'Ops takeover', lane:'ops', live:true,
       d:'Shipment Zxxx-xxxx active; team assigned; tasks loaded.',
       chips:[['live','Done in demo'],['live','Live']],
       completes:'The first time the shipment status is set to Active (system).' },
@@ -340,9 +340,9 @@ function render(){
   const c = current, p = profile(c), S = steps(c, p), T = placeTasks(c, p);
   renderControls();
   const show = id => S[id] ? S[id].show !== false : true;
-  // Step numbers follow the steps this job includes (Ops takeover keeps its demo number)
+  // Step numbers follow the steps this job includes, starting with Ops takeover
   let n = 0;
-  ['booking','origin','clearing','vendor','invoice','delivery','close'].forEach(id=>{ S[id].num = show(id) ? ++n : null; });
+  ['takeover','booking','origin','clearing','vendor','invoice','delivery','close'].forEach(id=>{ S[id].num = show(id) ? ++n : null; });
   const leadNum = n + 1;
   window.__LEADNUM = leadNum;
   const html = [];
@@ -354,11 +354,7 @@ function render(){
   if(p.docCheck) html.push(diamondHTML('formcheck', p.docCheck, false));
   html.push(diamondHTML('unbilled', 'Unbilled = 0?', false));
   html.push(diamondHTML('paid', 'Paid? (docs held)', false));
-  // NO branches
-  const fd = dia('formcheck'), ud = dia('unbilled'), pd = dia('paid');
-  if(p.docCheck) html.push(`<div class="no" style="left:${fd.x-6}px;top:${fd.y+fd.h+6}px;width:150px">NO → job cannot ${p.freight ? (p.air?'reach DEPARTED':'reach SAILED') : 'be cleared'}</div>`);
-  html.push(`<div class="no" style="left:${ud.x-12}px;top:${ud.y+ud.h+4}px;width:160px">NO → capture or explain charges</div>`);
-  html.push(`<div class="no" style="left:${pd.x+40}px;top:${pd.y-30}px;width:230px">NO → reminders +3 · Sales +7 · CEO/COO +14 · docs held</div>`);
+  // Unhappy paths (the NO branches of the checks) are hidden for now: happy path first
   // Leadership band
   const inds = ['Job opened','Booking', p.freight&&'Origin & sailing', p.cbt&&'Pre-arrival & clearing','Cost capture & check','Invoice & collect','Paid · docs released', p.trig.delivery&&'Delivery & handover','Handover acknowledged','Survey answered'].filter(Boolean);
   html.push(`<div class="lead" style="top:${LEAD_Y}px"><div class="lane-label">LEADERSHIP<br>(CEO / COO)</div>
