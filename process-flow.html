@@ -85,18 +85,11 @@ svg.wires{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index
 .c.none{background:var(--chip);color:var(--muted)}
 .node .foot{font-size:11px;color:var(--ink);font-weight:600;border-top:1px solid var(--line-soft);padding-top:5px;display:flex;justify-content:space-between;gap:6px}
 .node .foot span:last-child{color:var(--muted);font-weight:500}
-.node.ghost{background:transparent;border:1.5px dashed var(--line);cursor:default;opacity:.55;min-height:150px}
-.node.ghost:hover{box-shadow:none;transform:none}
-.node.ghost .t{color:var(--muted)}
-.node.ghost .num{background:var(--muted)}
 
 .diamond{position:absolute;width:132px;height:104px;cursor:pointer;border:0;background:transparent;padding:0}
 .diamond svg{position:absolute;inset:0}
 .diamond .dl{position:absolute;inset:0;display:grid;place-items:center;text-align:center;font-family:var(--font-display);font-weight:600;font-size:12px;color:var(--lime-ink);line-height:1.2;padding:0 24px}
 .diamond polygon{fill:var(--lime);stroke:var(--rail);stroke-width:2}
-.diamond.ghost{opacity:.4;cursor:default}
-.diamond.ghost polygon{fill:transparent;stroke:var(--muted);stroke-dasharray:5 4}
-.diamond.ghost .dl{color:var(--muted)}
 .no{position:absolute;background:var(--red);color:var(--red-ink);font-size:10.5px;font-weight:700;padding:3px 7px;border-radius:5px;line-height:1.35}
 
 .lead{position:absolute;left:0;right:0;height:64px;display:flex}
@@ -152,7 +145,7 @@ svg.wires{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index
     <span><i class="c sla">SLA</i> time to complete</span>
     <span><i class="c esc">→ escalation</i> who is alerted if late, then next</span>
     <span><i class="c live">Live</i><i class="c st">In build</i> build status</span>
-    <span>Dashed box: still in build · faded box: not part of this service combination</span>
+    <span>Dashed box: still in build</span>
     <span>Shipment and invoice number: Zxxx-xxxx</span>
   </div>
 </div>
@@ -327,9 +320,7 @@ function nodeHTML(id, s, tasks, p){
   const b = box(id);
   const shown = s.show !== false;
   const style = `left:${b.x}px;top:${b.y}px`;
-  if(!shown) return `<div class="node ghost" style="${style}" aria-label="${esc(s.title)} not part of this service">
-      <div class="t">${s.num ? `<span class="num">${s.num}</span>` : ''}${esc(s.title)}</div>
-      <div class="d">${esc(s.why)}.</div></div>`;
+  if(!shown) return '';
   const trigKey = {origin:'origin', clearing:'clearing', vendor:'cost', invoice:'invoice', delivery:'delivery', ack:'ack'}[id];
   const trig = trigKey ? p.trig[trigKey] : null;
   const foot = `<div class="foot"><span>${tasks.length} task${tasks.length===1?'':'s'}</span><span>${trig ? `#${trig.no}` : id==='booking' ? 'all Booking' : s.completes ? 'system' : trigKey ? 'no trigger' : ''}</span></div>`;
@@ -349,13 +340,18 @@ function render(){
   const c = current, p = profile(c), S = steps(c, p), T = placeTasks(c, p);
   renderControls();
   const show = id => S[id] ? S[id].show !== false : true;
+  // Step numbers follow the steps this job includes (Ops takeover keeps its demo number)
+  let n = 0;
+  ['booking','origin','clearing','vendor','invoice','delivery','close'].forEach(id=>{ S[id].num = show(id) ? ++n : null; });
+  const leadNum = n + 1;
+  window.__LEADNUM = leadNum;
   const html = [];
   LANES.forEach(l=>html.push(`<div class="lane" style="top:${l.y}px;height:${LANE_H}px"><div class="lane-label">${l.label}</div></div>`));
   html.push(`<div class="phase" style="left:150px;width:540px"><b>BOOKING</b><span>space booked, ${p.dir==='export' ? 'NXP and PI' : 'Form M and PFI'} in hand</span></div>`);
   html.push(`<div class="phase" style="left:710px;width:1240px"><b>POST-BOOKING</b><span>${p.freight ? (p.air ? 'flight' : 'vessel') : 'execution'} to cash to customer review</span></div>`);
   html.push(`<div class="divider" style="left:700px"></div>`);
   Object.keys(POS).forEach(id=>html.push(nodeHTML(id, S[id], T[id]||[], p)));
-  html.push(diamondHTML('formcheck', p.docCheck || 'Document check', !p.docCheck));
+  if(p.docCheck) html.push(diamondHTML('formcheck', p.docCheck, false));
   html.push(diamondHTML('unbilled', 'Unbilled = 0?', false));
   html.push(diamondHTML('paid', 'Paid? (docs held)', false));
   // NO branches
@@ -366,7 +362,7 @@ function render(){
   // Leadership band
   const inds = ['Job opened','Booking', p.freight&&'Origin & sailing', p.cbt&&'Pre-arrival & clearing','Cost capture & check','Invoice & collect','Paid · docs released', p.trig.delivery&&'Delivery & handover','Handover acknowledged','Survey answered'].filter(Boolean);
   html.push(`<div class="lead" style="top:${LEAD_Y}px"><div class="lane-label">LEADERSHIP<br>(CEO / COO)</div>
-    <button type="button" class="bar" data-step="leadership"><span class="num">8</span><b>Leadership Tracker &amp; scorecard</b><span class="inds">${inds.length} indicators for this service: ${esc(inds.join(' · '))}</span><span class="c st" style="margin-left:auto;border-color:var(--rail-fg);color:var(--rail-fg)">In build</span></button></div>`);
+    <button type="button" class="bar" data-step="leadership"><span class="num">${leadNum}</span><b>Leadership Tracker &amp; scorecard</b><span class="inds">${inds.length} indicators for this service: ${esc(inds.join(' · '))}</span><span class="c st" style="margin-left:auto;border-color:var(--rail-fg);color:var(--rail-fg)">In build</span></button></div>`);
 
   // Wires
   const W = [];
@@ -404,8 +400,9 @@ function render(){
         // label on the longest segment
         let best = 0, bi = 0; for(let i=0;i<w.pts.length-1;i++){ const L = Math.hypot(w.pts[i+1][0]-w.pts[i][0], w.pts[i+1][1]-w.pts[i][1]); if(L>best){best=L;bi=i;} }
         const [x1,y1] = w.pts[bi], [x2,y2] = w.pts[bi+1], vertical = Math.abs(x1-x2) < 2;
-        const lx = (x1+x2)/2 + (vertical ? 8 : 0), ly = (y1+y2)/2 - (vertical ? 0 : 7);
-        lbl = `<text class="wlabel" x="${lx}" y="${ly}" text-anchor="${vertical?'start':'middle'}">${esc(w.label)}</text>`;
+        const nearRight = vertical && x1 > 1800;   // keep labels on the far-right line inside the canvas
+        const lx = (x1+x2)/2 + (vertical ? (nearRight ? -8 : 8) : 0), ly = (y1+y2)/2 - (vertical ? 0 : 7);
+        lbl = `<text class="wlabel" x="${lx}" y="${ly}" text-anchor="${vertical ? (nearRight ? 'end' : 'start') : 'middle'}">${esc(w.label)}</text>`;
       }
       return `<path class="wire ${w.dash?'dash':''}" d="${d}" marker-end="url(#ah)"/>${lbl}`;
     }).join('')}</svg>`;
@@ -423,7 +420,7 @@ function openStep(id){
   if(id==='formcheck'){ title = p.docCheck; eyebrow='System check'; desc='The system will not let the job move past booking until these documents are on file.'; list = (T.booking||[]).filter(t=>/Form M|NXP|vehicle documents|pre-shipment|PAAR|permits/i.test(t.task)); completes='Every document task above is complete.'; }
   else if(id==='unbilled'){ title='Unbilled = 0?'; eyebrow='System check'; desc='Every vendor charge is on a job cost line before the customer is invoiced.'; list = T.vendor; completes='Cost-to-bill shows no unbilled charges.'; }
   else if(id==='paid'){ title='Paid? (docs held)'; eyebrow='System check'; desc='Documents stay held until the customer pays, or the agreed terms allow release.'; trig = p.trig.paid; list = T.paid; completes = trig ? `<b>#${trig.no} ${esc(trig.task)}</b> is marked complete.` : 'No document release task in the workbook for this service yet.'; }
-  else if(id==='leadership'){ title='Leadership Tracker & scorecard'; eyebrow='Step 8 · Leadership (CEO / COO)'; desc='Booking and Post-Booking lanes filled for every job; exceptions list for at-risk and breached tasks; GP, margin, cash, turnaround and service from job data.'; completes='Shown in the Ops Workspace under Leadership → SLA Milestones.'; }
+  else if(id==='leadership'){ title='Leadership Tracker & scorecard'; eyebrow=`Step ${window.__LEADNUM} · Leadership (CEO / COO)`; desc='Booking and Post-Booking lanes filled for every job; exceptions list for at-risk and breached tasks; GP, margin, cash, turnaround and service from job data.'; completes='Shown in the Ops Workspace under Leadership → SLA Milestones.'; }
   else {
     const s = S[id]; title = s.title; eyebrow = `${s.num ? 'Step '+s.num+' · ' : ''}${LANES.find(l=>l.id===POS[id][1]).label.replace(/<br>/g,' ').replace(/&amp;/g,'&')}`; desc = s.d; list = T[id] || [];
     const key = {origin:'origin', clearing:'clearing', vendor:'cost', invoice:'invoice', delivery:'delivery', ack:'ack'}[id];
