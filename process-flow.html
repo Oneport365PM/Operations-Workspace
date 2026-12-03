@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Backoffice 2.0 Process Flow</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Open+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: OnePort swimlane map (lanes × Booking | Post-Booking) on a fixed canvas, re-drawn per service combination; task drawer on click */
+:root{
+  --bg:#FFFFFF; --lane:#F4F2EA; --lane-alt:#FFFFFF; --rail:#023819; --rail-fg:#FDFBF1;
+  --ink:#023819; --text:#2F3A33; --muted:#6B7266; --line:rgba(2,56,25,.14); --line-soft:rgba(2,56,25,.08);
+  --box:#FFFFFF; --box-edge:#2C5A3F; --wire:#1D4A30;
+  --lime:#D7F56B; --lime-ink:#1F3A08; --amber:#F2B233; --amber-ink:#3B2600; --red:#C9231E; --red-ink:#FFFFFF;
+  --chip:#EEF0E8; --overlay:rgba(2,24,12,.4);
+  --font-display:'Poppins', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-body:'Open Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0F1712; --lane:#16221B; --lane-alt:#111B15; --rail:#0A2615; --rail-fg:#E8EEDC;
+  --ink:#E2ECD6; --text:#CBD4C5; --muted:#8E998B; --line:rgba(209,219,189,.16); --line-soft:rgba(209,219,189,.08);
+  --box:#1B2A21; --box-edge:#7FA98E; --wire:#9CC3A8;
+  --lime:#C6EA55; --lime-ink:#1F3A08; --amber:#F0B13A; --amber-ink:#2E1D00; --red:#E0443F; --red-ink:#FFFFFF;
+  --chip:#243329; --overlay:rgba(0,0,0,.55); color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0F1712; --lane:#16221B; --lane-alt:#111B15; --rail:#0A2615; --rail-fg:#E8EEDC;
+  --ink:#E2ECD6; --text:#CBD4C5; --muted:#8E998B; --line:rgba(209,219,189,.16); --line-soft:rgba(209,219,189,.08);
+  --box:#1B2A21; --box-edge:#7FA98E; --wire:#9CC3A8;
+  --lime:#C6EA55; --lime-ink:#1F3A08; --amber:#F0B13A; --amber-ink:#2E1D00; --red:#E0443F; --red-ink:#FFFFFF;
+  --chip:#243329; --overlay:rgba(0,0,0,.55); color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-body);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:var(--font-display);color:var(--ink);margin:0;text-wrap:balance}
+button,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+
+.page{padding-block:24px 40px;padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));display:flex;flex-direction:column;gap:16px;max-width:2040px;margin:0 auto}
+.head h1{font-size:clamp(20px,2.4vw,30px);letter-spacing:-.01em}
+.head p{margin:4px 0 0;color:var(--muted);max-width:900px}
+
+.controls{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end}
+.ctl{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ctl label,.ctl .lbl{font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--muted)}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;background:var(--chip);border-radius:10px;padding:4px}
+.seg button{border:0;background:transparent;padding:7px 12px;border-radius:7px;font-weight:600;font-size:13px;color:var(--muted);cursor:pointer}
+.seg button.on{background:var(--rail);color:var(--rail-fg)}
+select{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--box);font-weight:600;min-width:240px;max-width:100%}
+.fit{margin-left:auto;border:1px solid var(--line);background:var(--box);border-radius:10px;padding:8px 12px;font-weight:600;cursor:pointer}
+
+.summary{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:13px}
+.summary b{color:var(--ink)}
+.mods{display:flex;flex-wrap:wrap;gap:6px}
+.mod{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--chip);color:var(--ink)}
+.mod.off{opacity:.45;text-decoration:line-through}
+.note{font-size:12.5px;color:var(--amber-ink);background:var(--amber);padding:4px 10px;border-radius:8px}
+
+/* Canvas */
+.scroller{overflow-x:auto;border-radius:12px;border:1px solid var(--line)}
+.stage{position:relative;transform-origin:0 0}
+.canvas{position:relative;width:1960px;height:1040px;background:var(--bg)}
+.lane{position:absolute;left:0;right:0}
+.lane:nth-of-type(odd){background:var(--lane)}
+.lane:nth-of-type(even){background:var(--lane-alt)}
+.lane-label{position:absolute;left:0;top:0;bottom:0;width:140px;background:var(--rail);color:var(--rail-fg);display:grid;place-items:center;text-align:center;font-family:var(--font-display);font-weight:600;font-size:13px;letter-spacing:.04em;padding:8px;border-bottom:2px solid var(--bg)}
+.phase{position:absolute;top:8px;text-align:center;font-family:var(--font-display)}
+.phase b{display:block;letter-spacing:.18em;font-size:13px;color:var(--ink)}
+.phase span{font-size:12px;color:var(--muted)}
+.divider{position:absolute;top:8px;bottom:84px;border-left:2px dashed var(--box-edge);opacity:.6}
+svg.wires{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index:1}
+.node,.diamond,.no,.lead{z-index:2}
+.wire{fill:none;stroke:var(--wire);stroke-width:2}
+.wire.dash{stroke-dasharray:6 5}
+.wlabel{font-family:var(--font-body);font-size:11.5px;font-weight:700;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+
+.node{position:absolute;width:186px;min-height:150px;background:var(--box);border:2px dashed var(--box-edge);border-radius:12px;padding:10px 11px;display:flex;flex-direction:column;gap:6px;cursor:pointer;text-align:left;font:inherit;color:inherit;transition:box-shadow .15s, transform .15s}
+.node.live{border-style:solid}
+.node:hover{box-shadow:0 6px 18px -8px rgba(2,56,25,.4);transform:translateY(-1px)}
+.node .t{display:flex;gap:7px;align-items:flex-start;font-family:var(--font-display);font-weight:600;color:var(--ink);font-size:13.5px;line-height:1.25}
+.num{flex-shrink:0;width:20px;height:20px;border-radius:50%;background:var(--rail);color:var(--rail-fg);display:grid;place-items:center;font-size:11px;font-weight:700;margin-top:-1px}
+.node .d{font-size:11.5px;line-height:1.4;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:auto}
+.c{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:5px;line-height:1.5}
+.c.sla{background:var(--lime);color:var(--lime-ink)}
+.c.esc{background:var(--amber);color:var(--amber-ink)}
+.c.st{border:1px solid var(--muted);color:var(--muted);border-radius:999px}
+.c.live{background:var(--rail);color:var(--lime);border-radius:999px}
+.c.none{background:var(--chip);color:var(--muted)}
+.node .foot{font-size:11px;color:var(--ink);font-weight:600;border-top:1px solid var(--line-soft);padding-top:5px;display:flex;justify-content:space-between;gap:6px}
+.node .foot span:last-child{color:var(--muted);font-weight:500}
+.node.ghost{background:transparent;border:1.5px dashed var(--line);cursor:default;opacity:.55;min-height:150px}
+.node.ghost:hover{box-shadow:none;transform:none}
+.node.ghost .t{color:var(--muted)}
+.node.ghost .num{background:var(--muted)}
+
+.diamond{position:absolute;width:132px;height:104px;cursor:pointer;border:0;background:transparent;padding:0}
+.diamond svg{position:absolute;inset:0}
+.diamond .dl{position:absolute;inset:0;display:grid;place-items:center;text-align:center;font-family:var(--font-display);font-weight:600;font-size:12px;color:var(--lime-ink);line-height:1.2;padding:0 24px}
+.diamond polygon{fill:var(--lime);stroke:var(--rail);stroke-width:2}
+.diamond.ghost{opacity:.4;cursor:default}
+.diamond.ghost polygon{fill:transparent;stroke:var(--muted);stroke-dasharray:5 4}
+.diamond.ghost .dl{color:var(--muted)}
+.no{position:absolute;background:var(--red);color:var(--red-ink);font-size:10.5px;font-weight:700;padding:3px 7px;border-radius:5px;line-height:1.35}
+
+.lead{position:absolute;left:0;right:0;height:64px;display:flex}
+.lead .lane-label{position:relative;width:140px;flex-shrink:0;border-radius:0}
+.lead .bar{flex:1;margin:0 0 0 10px;background:var(--rail);color:var(--rail-fg);border-radius:10px;display:flex;align-items:center;gap:14px;padding:0 18px;font-size:13px;cursor:pointer;border:0;text-align:left;font:inherit}
+.lead .bar b{font-family:var(--font-display);color:var(--lime);font-size:15px;white-space:nowrap}
+.lead .bar .num{background:var(--lime);color:var(--lime-ink);width:26px;height:26px;font-size:13px}
+.lead .bar .inds{opacity:.85;font-size:12.5px}
+
+.legend{display:flex;flex-wrap:wrap;gap:10px 22px;font-size:12.5px;color:var(--muted);align-items:center}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+
+/* Drawer */
+.overlay{position:fixed;inset:0;background:var(--overlay);z-index:40}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(520px,100vw);background:var(--bg);z-index:41;display:flex;flex-direction:column;box-shadow:-12px 0 40px -20px rgba(0,0,0,.5);padding-top:env(safe-area-inset-top, 0px);padding-bottom:env(safe-area-inset-bottom, 0px);padding-right:env(safe-area-inset-right, 0px)}
+.dh{padding:18px 22px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px}
+.dh .eyebrow{font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--muted)}
+.dh h2{font-size:19px;margin-top:2px}
+.dh p{margin:6px 0 0;font-size:13px;color:var(--muted)}
+.x{border:0;background:var(--chip);border-radius:8px;width:34px;height:34px;cursor:pointer;flex-shrink:0;font-size:16px}
+.db{overflow:auto;padding:16px 22px 28px;display:flex;flex-direction:column;gap:14px}
+.completes{background:var(--lane);border-radius:10px;padding:10px 12px;font-size:13px}
+.completes b{color:var(--ink)}
+.tasks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.tasks li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:8px;padding:10px 12px;border-top:1px solid var(--line-soft)}
+.tasks li:first-child{border-top:0}
+.tasks li.trig{background:color-mix(in srgb, var(--lime) 28%, transparent)}
+.tasks .n{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px;font-weight:700}
+.tasks .nm{font-weight:600;color:var(--ink);font-size:13px}
+.tasks .mt{font-size:12px;color:var(--muted);margin-top:2px}
+.tag{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:1px 6px;border-radius:4px;margin-left:6px;vertical-align:1px}
+.tag.draft{background:var(--amber);color:var(--amber-ink)}
+.tag.trig{background:var(--rail);color:var(--lime)}
+.empty{font-size:13px;color:var(--muted)}
+@media (prefers-reduced-motion: reduce){ .node{transition:none} }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="head">
+    <h1>Backoffice 2.0 · process flow still to build: booking to job close</h1>
+    <p>The remaining steps after the Ops takeover, for Backoffice 2.0 to be fully live by 1 January 2027. Pick a product and service combination: steps the job doesn't include fade out, and every box lists the Service Workbook tasks behind it.</p>
+  </header>
+
+  <div class="controls">
+    <div class="ctl"><span class="lbl">Product (Tier 1)</span><div class="seg" id="tier1" role="group" aria-label="Product"></div></div>
+    <div class="ctl"><label for="combo">Service combination (Tier 2)</label><select id="combo"></select></div>
+    <button class="fit" id="fit" type="button">Actual size</button>
+  </div>
+  <div class="summary" id="summary"></div>
+
+  <div class="scroller" id="scroller"><div class="stage" id="stage"><div class="canvas" id="canvas"></div></div></div>
+
+  <div class="legend">
+    <span><i class="c sla">SLA</i> time to complete</span>
+    <span><i class="c esc">→ escalation</i> who is alerted if late, then next</span>
+    <span><i class="c live">Live</i><i class="c st">In build</i> build status</span>
+    <span>Dashed box: still in build · faded box: not part of this service combination</span>
+    <span>Shipment and invoice number: Zxxx-xxxx</span>
+  </div>
+</div>
+
+<div class="overlay" id="overlay" hidden></div>
+<aside class="drawer" id="drawer" hidden aria-label="Step detail"></aside>
+
+<script src="data/service-milestones.js"></script>
+<script>
+const WB = window.SERVICE_WORKBOOK;
+const COMBOS = WB.service_combinations;
+const BY_ID = Object.fromEntries(COMBOS.map(c=>[c.service_id, c]));
+const TIER1 = ['OneExport','OneImport','VAAS','FreightSaver','Auto Import'];
+const MOD = { OF:'Ocean freight', AF:'Air freight', H:'Haulage', CBT:'Customs clearing & documentation', VEH:'Vehicle documents (Tier 3 Automobiles)' };
+const isProgress = t => t.stage==='Booking' || t.stage==='Post-Booking';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* Same trigger rules as the Leadership view (Operations-Workspace index.html, LD_INDICATORS) */
+const TRIGGERS = {
+  origin:  { modules:[MOD.OF, MOD.AF], tasks:['Loading on vessel','Confirm flight departure to customer','Track flight; send ETA to customer','Track vessel; send ETA updates to customer'] },
+  clearing:{ modules:[MOD.CBT], tasks:['Obtain exit and gate pass','Clear cargo: FA, IA, exit note, gate pass','Get Inspection Act; submit export documents to the shipping line','Export customs processing and inspection at the airport'] },
+  cost:    { tasks:['Reconcile costs against quote','Reconcile vendor costs against quote','Obtain airline invoice and pay','Obtain and pay freight invoice'] },
+  invoice: { tasks:['Final invoice','Issue customer invoice','Issue final invoice'] },
+  paid:    { tasks:['Release original documents after full payment or agreed terms','Approve and dispatch OBL / FECD to shipper','Approve dispatch of documents to customer','FECD closure; approve delivery of documents to customer','Release OBL or telex release to customer'] },
+  delivery:{ skip:['VA-AFCBT-IMPORT'], tasks:['Return empty; get EIR; claim deposit refund','Obtain waybill from driver','Obtain Terminal Delivery Order','Pay air freight (prepaid or collect); release AWB','Approve and dispatch OBL / FECD to shipper','Deliver closing documents to shipper','Release OBL or telex release to customer'] },
+  ack:     { tasks:['Dispatch documents; file customer acknowledgement','Deliver closing documents to shipper'] },
+};
+function triggerOf(c, key){
+  const tr = TRIGGERS[key];
+  if((tr.skip||[]).includes(c.service_id)) return null;
+  if(tr.modules && !tr.modules.some(m=>c.modules_included.includes(m))) return null;
+  for(const name of tr.tasks){ const t = c.tasks.find(x=>x.task===name && isProgress(x)); if(t) return t; }
+  return null;
+}
+
+/* What the selected combination includes */
+function profile(c){
+  const m = c.modules_included, has = k => m.includes(MOD[k]);
+  const dir = /export/i.test(c.direction) ? 'export' : /import/i.test(c.direction) ? 'import' : 'any';
+  const air = has('AF') || (c.tier1_product==='VAAS' && /Air/.test(c.direction));
+  const booking = c.tasks.filter(t=>t.stage==='Booking');
+  const docCheck = booking.some(t=>/Form M/.test(t.task)) ? 'Form M on file?'
+    : booking.some(t=>/NXP/.test(t.task)) ? 'NXP and PI on file?'
+    : booking.some(t=>/vehicle documents/i.test(t.task)) ? 'Vehicle docs on file?' : null;
+  return { freight: has('OF')||has('AF'), ocean: has('OF'), air, haul: has('H'), cbt: has('CBT'), dir, docCheck,
+    trig: Object.fromEntries(Object.keys(TRIGGERS).map(k=>[k, triggerOf(c,k)])) };
+}
+
+/* Which box each Service Workbook task sits under */
+const SETUP = /^(File entry and activation|Build shipment on|Gate 1|Open file; assign|Assign file to)/;
+function placeTasks(c, p){
+  const out = {takeover:[], booking:[], origin:[], clearing:[], vendor:[], invoice:[], paid:[], delivery:[], ack:[], close:[]};
+  const trigBox = {origin:'origin', clearing:'clearing', cost:'vendor', invoice:'invoice', paid:'paid', delivery:'delivery', ack:'ack'};
+  const byTrigger = new Map();
+  Object.entries(trigBox).forEach(([k,box])=>{ const t = p.trig[k]; if(t){ if(!byTrigger.has(t)) byTrigger.set(t, []); byTrigger.get(t).push(box); } });
+  c.tasks.filter(isProgress).forEach(t=>{
+    if(t.stage==='Booking'){ (SETUP.test(t.task) ? out.takeover : out.booking).push(t); return; }
+    if(byTrigger.has(t)){ byTrigger.get(t).forEach(b=>out[b].push(t)); return; }
+    const n = t.task;
+    if(/Reconcile|invoices, get receipt|Obtain (shipping|airline) invoice|Airline invoice and payment|Warehouse invoice|Obtain and pay freight invoice|Pay air freight/.test(n)) out.vendor.push(t);
+    else if(/[Ii]nvoic/.test(n) && /Final|Issue|for invoicing/.test(n)) out.invoice.push(t);
+    else if(/Release original|dispatch OBL|Approve dispatch|approve delivery of documents|Release OBL/.test(n)) out.paid.push(t);
+    else if(/acknowledgement|closing documents|closure email/.test(n)) out.ack.push(t);
+    else if(/Gate 2|Close shipment|Close file|close the file|SLA review|supervision|File all documents|Upload and file|wrap-up/.test(n)) out.close.push(t);
+    else if(t.module===MOD.CBT && p.cbt) out.clearing.push(t);
+    else if((t.module===MOD.OF || t.module===MOD.AF) && p.freight) out.origin.push(t);
+    else if(t.module===MOD.H || /Deliver|Return empty|waybill|offloads|post-delivery/i.test(n)) out.delivery.push(t);
+    else out.close.push(t);
+  });
+  return out;
+}
+
+/* Step text that changes with the service */
+function steps(c, p){
+  const mode = p.ocean ? 'vessel' : 'flight';
+  const S = {
+    takeover:{ num:9, title:'Ops takeover', lane:'ops', live:true,
+      d:'Shipment Zxxx-xxxx active; team assigned; tasks loaded.',
+      chips:[['live','Done in demo'],['live','Live']],
+      completes:'The first time the shipment status is set to Active (system).' },
+    booking:{ num:1, title:'Place the booking', lane:'ops',
+      d: c.service_id==='AI-OF-AUTO' ? 'Vehicle booked with the carrier (RoRo or container); vehicle documents on file; customer notified.'
+        : p.ocean ? 'Carrier booking and confirmation; SI and VGM cut-offs; customer notified.'
+        : p.air ? 'Airline booking and AWB number; customer notified.'
+        : p.cbt && p.dir==='import' ? 'Pre-shipment documents, Form M and PAAR in hand; customer notified.'
+        : p.cbt ? 'NXP, Proforma Invoice and permits in hand; customer notified.'
+        : 'Booking shared and file assigned; customer notified.',
+      chips:[['sla','2 working days'],['st','In build'],['esc','→ Head of Ops day 2 → CEO day 4']],
+      completes: null },
+    origin:{ num:2, title:'Origin & sailing', lane:'ops', show:p.freight, why:'No ocean or air freight in this service',
+      d: p.ocean && p.dir==='export' ? 'Gate-in, loaded, BL draft checked, sailed, ETA posted.'
+        : p.ocean ? 'Cargo collected at origin, BL agreed, vessel tracked, ETA posted.'
+        : p.dir==='export' ? 'Cargo accepted by the handler, AWB issued, flight departed, ETA posted.'
+        : 'Cargo handed over at origin, flight tracked, ETA posted.',
+      chips: p.ocean ? [['sla','BL check 1 day'],['st','In build'],['esc','→ Ops lead 1 day → Senior mgmt if vessel missed']]
+                     : [['none','No SLA set for air yet'],['st','In build'],['esc','→ Ops lead 1 day → Senior mgmt if flight missed']] },
+    clearing:{ num:3, title:'Pre-arrival & clearing', lane:'clearing', show:p.cbt, why:'No customs work in this service',
+      d: p.dir==='export' && p.air ? 'Export documents and permits; customs processing and inspection at the airport.'
+        : p.dir==='export' ? 'NXP validation, CCI, NESS and assessment; Inspection Act; documents lodged with the shipping line.'
+        : p.air ? 'Originals and AWB; assessment and duty; airline and warehouse charges; release from the airport warehouse.'
+        : 'PAAR, SONCAP, duty, DO, terminal; release and exit. Demurrage clock per container.',
+      chips: p.dir==='export' ? [['none','No SLA set for exports yet'],['st','In build'],['esc','→ Ops lead + Finance at breach → CEO/COO at red']]
+                              : [['sla','Within free days'],['st','In build'],['esc','→ Ops lead + Finance at breach → CEO/COO at red']] },
+    vendor:{ num:4, title:'Vendor charges & cost-to-bill', lane:'finance',
+      d:'Every charge on a job cost line; actual vs quoted; >5% needs a note.',
+      chips:[['sla','1 day from receipt'],['st','In build'],['esc','→ Finance lead 1 day']] },
+    invoice:{ num:5, title:'Invoicing & collection', lane:'finance',
+      d:'Invoice per tier under the shipment number; payment tracked on the job.',
+      chips:[['sla','1 day from milestone'],['st','In build'],['esc','→ Sales +7 days → CEO/COO +14 days']] },
+    delivery:{ num:6, title:'Delivery & handover', lane:'ops', show: !!p.trig.delivery, why:'No delivery or handover step in this service',
+      d: p.haul && p.dir==='import' && p.air ? 'Cargo delivered and offloaded; waybill on file; documents released per tier.'
+        : p.haul && p.dir==='import' ? 'POD, empties returned; documents released per tier.'
+        : p.haul ? 'Cargo delivered to the port or airport; closing documents released per tier.'
+        : 'No physical delivery: documents released or handed over per tier.',
+      chips:[['sla','Docs 1 day from PAID'],['st','In build'],['esc','→ Ops lead 1 day']] },
+    ack:{ title:'Customer acknowledges', lane:'customer',
+      d:'Portal click or signed form; status updates throughout.', chips:[['st','In build']] },
+    survey:{ title:'Customer answers survey', lane:'customer',
+      d:'3 questions and a 0–10 score; sent on DELIVERED.', chips:[['sla','Reminder +3 days'],['st','In build']],
+      completes:'The customer\'s survey response, or 7 days with no response (system).' },
+    close:{ num:7, title:'Job close & review', lane:'sales',
+      d:'Final GP, margin and days to cash; Sales follow-up task.', chips:[['sla','Close at +7 days'],['st','In build'],['esc','→ Sales 3-day reminder']],
+      completes:'Survey answered, or closed at +7 days.' },
+  };
+  return S;
+}
+
+/* Canvas geometry */
+const LANES = [
+  {id:'sales', label:'SALES<br>(CRM)', y:70},
+  {id:'finance', label:'FINANCE', y:246},
+  {id:'ops', label:'OPERATIONS<br>(Backoffice 2.0 · Ops mobile)', y:422},
+  {id:'clearing', label:'CLEARING<br>(C&amp;F · One Express)', y:598},
+  {id:'customer', label:'CUSTOMER', y:774},
+];
+const LANE_H = 176, BOX_W = 186, BOX_H = 150, LEAD_Y = 966;
+const laneY = id => LANES.find(l=>l.id===id).y;
+const POS = { takeover:[160,'ops'], booking:[370,'ops'], origin:[735,'ops'], clearing:[960,'clearing'], vendor:[960,'finance'],
+  invoice:[1320,'finance'], delivery:[1517,'ops'], ack:[1517,'customer'], survey:[1745,'customer'], close:[1745,'sales'] };
+const DIA = { formcheck:[610,'ops'], unbilled:[1225,'finance'], paid:[1610,'finance'] };
+function box(id){ const [x,l] = POS[id]; const y = laneY(l)+13; return {x, y, w:BOX_W, h:BOX_H}; }
+function dia(id){ const [cx,l] = DIA[id]; const cy = laneY(l)+LANE_H/2; return {x:cx-66, y:cy-52, w:132, h:104}; }
+const R = {
+  right:r=>[r.x+r.w, r.y+r.h/2], left:r=>[r.x, r.y+r.h/2], top:r=>[r.x+r.w/2, r.y], bottom:r=>[r.x+r.w/2, r.y+r.h],
+};
+function route(a, b, mode, opt={}){
+  let pts;
+  if(mode==='h'){ const s=R.right(a), e=R.left(b);
+    if(Math.abs(s[1]-e[1])<2) pts=[s,e]; else { const mx = opt.mx ?? (s[0]+Math.min(40,(e[0]-s[0])/2)); pts=[s,[mx,s[1]],[mx,e[1]],e]; } }
+  else if(mode==='down'){ const s=R.bottom(a), e=R.top(b);
+    if(Math.abs(s[0]-e[0])<2) pts=[s,e]; else { const my=(s[1]+e[1])/2; pts=[s,[s[0],my],[e[0],my],e]; } }
+  else if(mode==='up'){ const s=R.top(a), e=R.bottom(b);
+    if(Math.abs(s[0]-e[0])<2) pts=[s,e]; else { const my = opt.my ?? (s[1]+e[1])/2; pts=[s,[s[0],my],[e[0],my],e]; } }
+  else if(mode==='over'){ const s=R.top(a), e=R.top(b); pts=[s,[s[0],opt.y],[e[0],opt.y],e]; }
+  return pts;
+}
+
+/* State */
+let current = null, fitMode = true;
+const $ = id => document.getElementById(id);
+
+function comboLabel(c){
+  const dir = c.tier1_product==='VAAS' ? (/export/i.test(c.direction) ? ' · export' : /import/i.test(c.direction) ? ' · import' : '') : '';
+  return c.tier2_service_combination + dir;
+}
+function renderControls(){
+  const t1 = current.tier1_product;
+  $('tier1').innerHTML = TIER1.map(t=>`<button type="button" class="${t===t1?'on':''}" data-t1="${esc(t)}" aria-pressed="${t===t1}">${esc(t)}</button>`).join('');
+  $('combo').innerHTML = COMBOS.filter(c=>c.tier1_product===t1).map(c=>`<option value="${c.service_id}" ${c===current?'selected':''}>${esc(comboLabel(c))}</option>`).join('');
+}
+function renderSummary(p){
+  const c = current, e2e = c.end_to_end_sla && c.end_to_end_sla.range_calendar_days;
+  const progress = c.tasks.filter(isProgress);
+  const mods = [['OF','Ocean freight'],['AF','Air freight'],['H','Haulage'],['CBT','Customs clearing & docs']];
+  $('summary').innerHTML = `
+    <span><b>${esc(c.tier1_product)} · ${esc(c.tier2_service_combination)}</b> <span style="color:var(--muted)">(${esc(c.service_id)} · ${esc(c.direction)})</span></span>
+    <span class="mods">${mods.map(([k,l])=>`<span class="mod ${c.modules_included.includes(MOD[k])?'':'off'}">${l}</span>`).join('')}${c.modules_included.includes(MOD.VEH)?'<span class="mod">Vehicle documents</span>':''}</span>
+    <span>End-to-end SLA: <b>${e2e ? `${e2e.min}–${e2e.max} calendar days` : 'not set yet'}</b></span>
+    <span>Ops tasks: <b>${progress.filter(t=>t.stage==='Booking').length} Booking · ${progress.filter(t=>t.stage==='Post-Booking').length} Post-Booking</b></span>
+    ${c.draft_task_count ? `<span class="note">${c.draft_task_count} draft task${c.draft_task_count===1?'':'s'}: ${esc(c.source_status)}</span>` : ''}`;
+}
+
+function nodeHTML(id, s, tasks, p){
+  const b = box(id);
+  const shown = s.show !== false;
+  const style = `left:${b.x}px;top:${b.y}px`;
+  if(!shown) return `<div class="node ghost" style="${style}" aria-label="${esc(s.title)} not part of this service">
+      <div class="t">${s.num ? `<span class="num">${s.num}</span>` : ''}${esc(s.title)}</div>
+      <div class="d">${esc(s.why)}.</div></div>`;
+  const trigKey = {origin:'origin', clearing:'clearing', vendor:'cost', invoice:'invoice', delivery:'delivery', ack:'ack'}[id];
+  const trig = trigKey ? p.trig[trigKey] : null;
+  const foot = `<div class="foot"><span>${tasks.length} task${tasks.length===1?'':'s'}</span><span>${trig ? `#${trig.no}` : id==='booking' ? 'all Booking' : s.completes ? 'system' : trigKey ? 'no trigger' : ''}</span></div>`;
+  return `<button type="button" class="node ${s.live?'live':''}" style="${style}" data-step="${id}">
+    <div class="t">${s.num ? `<span class="num">${s.num}</span>` : ''}${esc(s.title)}</div>
+    <div class="d">${esc(s.d)}</div>
+    <div class="chips">${s.chips.map(([k,v])=>`<span class="c ${k}">${esc(v)}</span>`).join('')}</div>
+    ${foot}</button>`;
+}
+function diamondHTML(id, label, ghost){
+  const d = dia(id);
+  return `<button type="button" class="diamond ${ghost?'ghost':''}" style="left:${d.x}px;top:${d.y}px" ${ghost?'disabled':''} data-step="${id}" aria-label="${esc(label)}">
+    <svg viewBox="0 0 132 104" aria-hidden="true"><polygon points="66,2 130,52 66,102 2,52"/></svg><span class="dl">${esc(label)}</span></button>`;
+}
+
+function render(){
+  const c = current, p = profile(c), S = steps(c, p), T = placeTasks(c, p);
+  renderControls(); renderSummary(p);
+  const show = id => S[id] ? S[id].show !== false : true;
+  const html = [];
+  LANES.forEach(l=>html.push(`<div class="lane" style="top:${l.y}px;height:${LANE_H}px"><div class="lane-label">${l.label}</div></div>`));
+  html.push(`<div class="phase" style="left:150px;width:540px"><b>BOOKING</b><span>space booked, ${p.dir==='export' ? 'NXP and PI' : 'Form M and PFI'} in hand</span></div>`);
+  html.push(`<div class="phase" style="left:710px;width:1240px"><b>POST-BOOKING</b><span>${p.freight ? (p.air ? 'flight' : 'vessel') : 'execution'} to cash to customer review</span></div>`);
+  html.push(`<div class="divider" style="left:700px"></div>`);
+  Object.keys(POS).forEach(id=>html.push(nodeHTML(id, S[id], T[id]||[], p)));
+  html.push(diamondHTML('formcheck', p.docCheck || 'Document check', !p.docCheck));
+  html.push(diamondHTML('unbilled', 'Unbilled = 0?', false));
+  html.push(diamondHTML('paid', 'Paid? (docs held)', false));
+  // NO branches
+  const fd = dia('formcheck'), ud = dia('unbilled'), pd = dia('paid');
+  if(p.docCheck) html.push(`<div class="no" style="left:${fd.x-6}px;top:${fd.y+fd.h+6}px;width:150px">NO → job cannot ${p.freight ? (p.air?'reach DEPARTED':'reach SAILED') : 'be cleared'}</div>`);
+  html.push(`<div class="no" style="left:${ud.x-12}px;top:${ud.y+ud.h+4}px;width:160px">NO → capture or explain charges</div>`);
+  html.push(`<div class="no" style="left:${pd.x+40}px;top:${pd.y-30}px;width:230px">NO → reminders +3 · Sales +7 · CEO/COO +14 · docs held</div>`);
+  // Leadership band
+  const inds = ['Job opened','Booking', p.freight&&'Origin & sailing', p.cbt&&'Pre-arrival & clearing','Cost capture & check','Invoice & collect','Paid · docs released', p.trig.delivery&&'Delivery & handover','Handover acknowledged','Survey answered'].filter(Boolean);
+  html.push(`<div class="lead" style="top:${LEAD_Y}px"><div class="lane-label">LEADERSHIP<br>(CEO / COO)</div>
+    <button type="button" class="bar" data-step="leadership"><span class="num">8</span><b>Leadership Tracker &amp; scorecard</b><span class="inds">${inds.length} indicators for this service: ${esc(inds.join(' · '))}</span><span class="c st" style="margin-left:auto;border-color:var(--rail-fg);color:var(--rail-fg)">In build</span></button></div>`);
+
+  // Wires
+  const W = [];
+  const add = (a, b, mode, label, opt={}) => W.push({pts:route(a, b, mode, opt), label, dash:!!opt.dash, at:opt.at});
+  const chain = ['takeover','booking', p.docCheck && 'formcheck', show('origin') && 'origin', show('clearing') && 'clearing', show('delivery') && 'delivery'].filter(Boolean);
+  const rect = id => DIA[id] ? dia(id) : box(id);
+  for(let i=0;i<chain.length-1;i++){
+    const a = chain[i], b = chain[i+1];
+    let label = a==='formcheck' ? 'YES' : (a==='clearing' && b==='delivery') ? 'cleared → delivery' : '';
+    let opt = {};
+    if(a==='clearing' && b==='delivery') opt = {mx: 1480};
+    add(rect(a), rect(b), 'h', label, opt);
+  }
+  // finance chain
+  add(box('vendor'), dia('unbilled'), 'h', '');
+  add(dia('unbilled'), box('invoice'), 'h', 'YES');
+  add(box('invoice'), dia('paid'), 'h', '');
+  if(show('delivery')) add(dia('paid'), box('delivery'), 'down', 'YES → docs released');
+  // dashed: sailed → freight invoice; vendor charges
+  if(show('origin')) add(box('origin'), box('invoice'), 'over', 'sailed → freight invoice milestone', {dash:true, y:200});
+  const src = show('clearing') ? 'clearing' : show('origin') ? 'origin' : 'booking';
+  add(rect(src), box('vendor'), 'up', 'vendor charges against job lines', {dash:true, my: laneY('finance')+LANE_H+6});
+  // customer
+  const handover = show('delivery') ? box('delivery') : dia('paid');
+  add(handover, box('ack'), 'down', show('delivery') ? '' : 'YES → docs released');
+  add(box('ack'), box('survey'), 'h', 'survey');
+  add(box('survey'), box('close'), 'up', 'response → job closes');
+
+  const svg = `<svg class="wires" width="1960" height="1040" viewBox="0 0 1960 1040" aria-hidden="true">
+    <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--wire)"/></marker></defs>
+    ${W.map(w=>{
+      const d = 'M'+w.pts.map(p=>p.join(',')).join(' L');
+      let lbl = '';
+      if(w.label){
+        // label on the longest segment
+        let best = 0, bi = 0; for(let i=0;i<w.pts.length-1;i++){ const L = Math.hypot(w.pts[i+1][0]-w.pts[i][0], w.pts[i+1][1]-w.pts[i][1]); if(L>best){best=L;bi=i;} }
+        const [x1,y1] = w.pts[bi], [x2,y2] = w.pts[bi+1], vertical = Math.abs(x1-x2) < 2;
+        const lx = (x1+x2)/2 + (vertical ? 8 : 0), ly = (y1+y2)/2 - (vertical ? 0 : 7);
+        lbl = `<text class="wlabel" x="${lx}" y="${ly}" text-anchor="${vertical?'start':'middle'}">${esc(w.label)}</text>`;
+      }
+      return `<path class="wire ${w.dash?'dash':''}" d="${d}" marker-end="url(#ah)"/>${lbl}`;
+    }).join('')}</svg>`;
+
+  $('canvas').innerHTML = svg + html.join('');
+  $('canvas').dataset.combo = c.service_id;
+  window.__T = T; window.__S = S; window.__P = p;
+  applyFit();
+}
+
+/* Drawer */
+function openStep(id){
+  const c = current, p = window.__P, S = window.__S, T = window.__T;
+  let title, eyebrow, desc, completes, list = [], trig = null;
+  if(id==='formcheck'){ title = p.docCheck; eyebrow='System check'; desc='The system will not let the job move past booking until these documents are on file.'; list = (T.booking||[]).filter(t=>/Form M|NXP|vehicle documents|pre-shipment|PAAR|permits/i.test(t.task)); completes='Every document task above is complete.'; }
+  else if(id==='unbilled'){ title='Unbilled = 0?'; eyebrow='System check'; desc='Every vendor charge is on a job cost line before the customer is invoiced.'; list = T.vendor; completes='Cost-to-bill shows no unbilled charges.'; }
+  else if(id==='paid'){ title='Paid? (docs held)'; eyebrow='System check'; desc='Documents stay held until the customer pays, or the agreed terms allow release.'; trig = p.trig.paid; list = T.paid; completes = trig ? `<b>#${trig.no} ${esc(trig.task)}</b> is marked complete.` : 'No document release task in the workbook for this service yet.'; }
+  else if(id==='leadership'){ title='Leadership Tracker & scorecard'; eyebrow='Step 8 · Leadership (CEO / COO)'; desc='Booking and Post-Booking lanes filled for every job; exceptions list for at-risk and breached tasks; GP, margin, cash, turnaround and service from job data.'; completes='Shown in the Ops Workspace under Leadership → SLA Milestones.'; }
+  else {
+    const s = S[id]; title = s.title; eyebrow = `${s.num ? 'Step '+s.num+' · ' : ''}${LANES.find(l=>l.id===POS[id][1]).label.replace(/<br>/g,' ').replace(/&amp;/g,'&')}`; desc = s.d; list = T[id] || [];
+    const key = {origin:'origin', clearing:'clearing', vendor:'cost', invoice:'invoice', delivery:'delivery', ack:'ack'}[id];
+    trig = key ? p.trig[key] : null;
+    completes = s.completes ? esc(s.completes)
+      : id==='booking' ? `Every Booking task is complete (last: <b>#${c.tasks.filter(t=>t.stage==='Booking').slice(-1)[0].no} ${esc(c.tasks.filter(t=>t.stage==='Booking').slice(-1)[0].task)}</b>).`
+      : trig ? `<b>#${trig.no} ${esc(trig.task)}</b> is marked complete.`
+      : id==='ack' ? 'Customer action: portal click or signed form (not built yet). No workbook task stands in for this service.'
+      : 'No workbook task for this service yet.';
+  }
+  const items = list.map(t=>`<li class="${t===trig?'trig':''}"><span class="n">#${t.no}</span><div>
+      <div class="nm">${esc(t.task)}${t===trig?'<span class="tag trig">Completes this step</span>':''}${t.status==='Draft'?'<span class="tag draft">Draft</span>':''}</div>
+      <div class="mt">${esc(t.owner)} · ${esc(t.stage)} · ${t.sla ? 'SLA '+esc(t.sla) : 'No SLA set'}${t.condition ? ' · Only if: '+esc(t.condition) : ''}</div></div></li>`).join('');
+  $('drawer').innerHTML = `
+    <div class="dh"><div><div class="eyebrow">${esc(eyebrow)}</div><h2>${esc(title)}</h2><p>${esc(desc)}</p></div><button class="x" type="button" data-close aria-label="Close">✕</button></div>
+    <div class="db">
+      ${completes ? `<div class="completes">Completes when: ${completes}</div>` : ''}
+      ${id==='leadership' ? '' : `<div class="eyebrow" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--muted)">Service Workbook tasks for ${esc(comboLabel(c))} (${list.length})</div>
+      ${list.length ? `<ul class="tasks">${items}</ul>` : `<p class="empty">No workbook tasks sit under this step for this service.</p>`}`}
+    </div>`;
+  $('overlay').hidden = false; $('drawer').hidden = false;
+  $('drawer').querySelector('[data-close]').focus();
+}
+function closeDrawer(){ $('overlay').hidden = true; $('drawer').hidden = true; }
+
+/* Fit to width */
+function applyFit(){
+  const st = $('stage'), sc = $('scroller');
+  const avail = sc.clientWidth;
+  const scale = fitMode ? Math.min(1, avail/1960) : 1;
+  st.style.transform = `scale(${scale})`;
+  st.style.width = (1960*scale)+'px'; st.style.height = (1040*scale)+'px';
+  $('fit').textContent = fitMode ? 'Actual size' : 'Fit to width';
+}
+
+function select(id){
+  current = BY_ID[id] || BY_ID['OE-FULL'];
+  try{ history.replaceState(null, '', '#'+current.service_id); }catch(e){}
+  closeDrawer(); render();
+}
+document.addEventListener('click', e=>{
+  const t1 = e.target.closest('[data-t1]');
+  if(t1){ const first = COMBOS.find(c=>c.tier1_product===t1.dataset.t1); select(first.service_id); return; }
+  if(e.target.closest('[data-close]') || e.target.id==='overlay'){ closeDrawer(); return; }
+  const step = e.target.closest('[data-step]');
+  if(step && !step.disabled){ openStep(step.dataset.step); return; }
+  if(e.target.id==='fit'){ fitMode = !fitMode; applyFit(); }
+});
+$('combo').addEventListener('change', e=>select(e.target.value));
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeDrawer(); });
+window.addEventListener('resize', applyFit);
+window.addEventListener('hashchange', ()=>{ const id = location.hash.slice(1); if(BY_ID[id] && id!==current.service_id) select(id); });
+fitMode = (document.documentElement.clientWidth >= 1100);
+select(location.hash.slice(1));
+</script>
+</body>
+</html>
