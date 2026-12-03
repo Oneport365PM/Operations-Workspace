@@ -51,12 +51,6 @@ button,select{font:inherit;color:inherit}
 select{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--box);font-weight:600;min-width:240px;max-width:100%}
 .fit{margin-left:auto;border:1px solid var(--line);background:var(--box);border-radius:10px;padding:8px 12px;font-weight:600;cursor:pointer}
 
-.summary{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:13px}
-.summary b{color:var(--ink)}
-.mods{display:flex;flex-wrap:wrap;gap:6px}
-.mod{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--chip);color:var(--ink)}
-.mod.off{opacity:.45;text-decoration:line-through}
-.note{font-size:12.5px;color:var(--amber-ink);background:var(--amber);padding:4px 10px;border-radius:8px}
 
 /* Canvas */
 .scroller{overflow-x:auto;border-radius:12px;border:1px solid var(--line)}
@@ -143,8 +137,7 @@ svg.wires{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index
 <body>
 <div class="page">
   <header class="head">
-    <h1>Backoffice 2.0 · process flow still to build: booking to job close</h1>
-    <p>The remaining steps after the Ops takeover, for Backoffice 2.0 to be fully live by 1 January 2027. Pick a product and service combination: steps the job doesn't include fade out, and every box lists the Service Workbook tasks behind it.</p>
+    <h1>Backoffice 2.0</h1>
   </header>
 
   <div class="controls">
@@ -152,7 +145,6 @@ svg.wires{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index
     <div class="ctl"><label for="combo">Service combination (Tier 2)</label><select id="combo"></select></div>
     <button class="fit" id="fit" type="button">Actual size</button>
   </div>
-  <div class="summary" id="summary"></div>
 
   <div class="scroller" id="scroller"><div class="stage" id="stage"><div class="canvas" id="canvas"></div></div></div>
 
@@ -331,18 +323,6 @@ function renderControls(){
   $('tier1').innerHTML = TIER1.map(t=>`<button type="button" class="${t===t1?'on':''}" data-t1="${esc(t)}" aria-pressed="${t===t1}">${esc(t)}</button>`).join('');
   $('combo').innerHTML = COMBOS.filter(c=>c.tier1_product===t1).map(c=>`<option value="${c.service_id}" ${c===current?'selected':''}>${esc(comboLabel(c))}</option>`).join('');
 }
-function renderSummary(p){
-  const c = current, e2e = c.end_to_end_sla && c.end_to_end_sla.range_calendar_days;
-  const progress = c.tasks.filter(isProgress);
-  const mods = [['OF','Ocean freight'],['AF','Air freight'],['H','Haulage'],['CBT','Customs clearing & docs']];
-  $('summary').innerHTML = `
-    <span><b>${esc(c.tier1_product)} · ${esc(c.tier2_service_combination)}</b> <span style="color:var(--muted)">(${esc(c.service_id)} · ${esc(c.direction)})</span></span>
-    <span class="mods">${mods.map(([k,l])=>`<span class="mod ${c.modules_included.includes(MOD[k])?'':'off'}">${l}</span>`).join('')}${c.modules_included.includes(MOD.VEH)?'<span class="mod">Vehicle documents</span>':''}</span>
-    <span>End-to-end SLA: <b>${e2e ? `${e2e.min}–${e2e.max} calendar days` : 'not set yet'}</b></span>
-    <span>Ops tasks: <b>${progress.filter(t=>t.stage==='Booking').length} Booking · ${progress.filter(t=>t.stage==='Post-Booking').length} Post-Booking</b></span>
-    ${c.draft_task_count ? `<span class="note">${c.draft_task_count} draft task${c.draft_task_count===1?'':'s'}: ${esc(c.source_status)}</span>` : ''}`;
-}
-
 function nodeHTML(id, s, tasks, p){
   const b = box(id);
   const shown = s.show !== false;
@@ -367,7 +347,7 @@ function diamondHTML(id, label, ghost){
 
 function render(){
   const c = current, p = profile(c), S = steps(c, p), T = placeTasks(c, p);
-  renderControls(); renderSummary(p);
+  renderControls();
   const show = id => S[id] ? S[id].show !== false : true;
   const html = [];
   LANES.forEach(l=>html.push(`<div class="lane" style="top:${l.y}px;height:${LANE_H}px"><div class="lane-label">${l.label}</div></div>`));
